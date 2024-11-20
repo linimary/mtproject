@@ -1,0 +1,54 @@
+Азбука
+------
+
+ Letter = 'a'..'z' | 'A'..'Z' | '_'.
+ Digit = '0'..'9'.
+ Space = \t | \n | \r | ' '.
+ AnyChar = ' '..\0xff.
+
+Лексеми
+-------
+
+  Number = Digit {Digit}.
+  Ident = Letter {Letter | Digit}.
+  Delimiter = Space
+  Keyword = 'scanf' | 'printf'.
+  SpecialSymbol = '=' | 
+                  '(' | ')' | ';' | '+' | '-' | '*' | 
+                  '|' | '/' | '%' | '&' | '~' | '++' | '--'.
+  OtherSymbol = ...
+
+Граматика
+---------
+
+[1] Program = {Statement}.
+[2] Statement = [Expression] ';'.
+[3] Expression = BitwiseAndExpression {'|' BitwiseAndExpression}.
+[4] BitwiseAndExpression = AdditiveExpression {'&' AdditiveExpression}.
+[5] AdditiveExpression = MultiplicativeExpression {('+' | '-') MultiplicativeExpression}.
+[6] MultiplicativeExpression = PrimaryExpression {('*' | '/' | '%') PrimaryExpression}.
+[7] PrimaryExpression = Ident ['=' Expression] | '~' PrimaryExpression | '-' PrimaryExpression | '++' Ident | '--' Ident | Ident '++' | Ident '--' | 
+						| Number | PrintFunc | ScanfFunc | '(' Expression ')'.
+[8] PrintFunc = 'printf' '(' Expression ')'.
+[9] ScanfFunc = 'scanf' '(' ')'.
+
+Таблици
+-------
+
+  Дефинирани Идентификатори (Name, Value, ...)
+
+  Вградени типове и функции:
+    типове    { int }
+\journalGuidelines{
+\begin{figure}[H]
+\begin{adjustwidth}{-\extralength}{0cm}
+\centering
+\centering
+    \subfloat[\centering label 1]{{\includegraphics[width=7.8cm]{figures/SolidReflectorCFGDiff.png} }}%
+    \qquad
+    \subfloat[\centering label 2]{{\includegraphics[width=9.5cm]{figures/SolidReflectorCGDiff.png} }}%
+    \caption{2 Figures side by side}%
+    \label{fig:example}%
+\end{adjustwidth}
+\end{figure}  
+}
