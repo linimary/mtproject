@@ -2,7 +2,7 @@ package org.example.token;
 
 public class IdentToken extends Token {
 
-  private final String value;
+  public final String value;
 
   public IdentToken(int line, int column, String value) {
     super(line, column);
