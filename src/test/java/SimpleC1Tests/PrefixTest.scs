@@ -1,0 +1,3 @@
+int X = 5;
+++X;
+printf(X);

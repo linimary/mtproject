@@ -30,7 +30,7 @@ public class Emit {
     mv = cw.visitMethod(ACC_PUBLIC + ACC_STATIC, "main", "([Ljava/lang/String;)V", null, null);
     mv.visitCode();
 
-    fv = cw.visitField(ACC_PRIVATE + ACC_STATIC, "scanner", "Ljava/util/Scanner;", null, null);
+    fv = cw.visitField(ACC_PUBLIC + ACC_STATIC, "scanner", "Ljava/util/Scanner;", null, null);
     fv.visitEnd();
 
     MethodVisitor clinit = cw.visitMethod(ACC_STATIC, "<clinit>", "()V", null, null);
@@ -162,8 +162,8 @@ public class Emit {
         false);
   }
 
-  public void emitCallScanInt() {
-    mv.visitFieldInsn(GETSTATIC, "Main", "scanner", "Ljava/util/Scanner;");
+  public void emitCallScanInt(String className) {
+    mv.visitFieldInsn(GETSTATIC, className, "scanner", "Ljava/util/Scanner;");
     mv.visitMethodInsn(INVOKEVIRTUAL, "java/util/Scanner", "nextInt", "()I", false);
   }
 

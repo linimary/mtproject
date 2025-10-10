@@ -9,9 +9,9 @@ public class Compiler {
     Emit emit = new Emit();
     Table table = new Table();
     Diagnostics diag = new DefaultDiagnostics();
-    Parser parser = new Parser(scanner, emit, table, diag);
+    Parser parser = new Parser(scanner, emit, table, diag, className);
 
-    if (parser.parse(className)) {
+    if (parser.parse()) {
       System.out.println("Parsed successfully!");
       emit.writeClassToFile(className);
     } else {

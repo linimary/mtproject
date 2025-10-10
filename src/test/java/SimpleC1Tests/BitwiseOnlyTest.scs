@@ -1,0 +1,3 @@
+int A = 12;
+int B = A & 10 | 3;
+printf(B);

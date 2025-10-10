@@ -21,16 +21,19 @@ public class Parser {
 
   private String lastPrintedPrompt = null;
 
-  public Parser(Scanner scanner, Emit emit, Table symbolTable, Diagnostics diag)
+  private final String className;
+
+  public Parser(Scanner scanner, Emit emit, Table symbolTable, Diagnostics diag, String className)
       throws IOException {
     this.scanner = scanner;
     this.emit = emit;
     this.symbolTable = symbolTable;
     this.diag = diag;
+    this.className = className;
     nextToken();
   }
 
-  public boolean parse(String className) throws Exception {
+  public boolean parse() throws Exception {
     emit.initProgramClass(className);
 
     while (!(token instanceof EOFToken)) {
@@ -336,7 +339,7 @@ public class Parser {
       lastPrintedPrompt = null;
     }
 
-    emit.emitCallScanInt();
+    emit.emitCallScanInt(className);
     return int.class;
   }
 
