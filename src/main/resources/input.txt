@@ -1,0 +1,7 @@
+A = 10;
+B = A * 2;
+printf(B);
+
+A = 10;
+B = (A + 2) * A;
+printf(B);
