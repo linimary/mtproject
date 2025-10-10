@@ -23,7 +23,7 @@ public class Scanner {
   private static final char LF = '\n';
   private static final char ESCAPE = '\\';
   private static final String KEYWORDS =
-      " int double char bool string if else while for return break continue class printf ";
+      " int double char bool string if else while for return break continue class printf scanf ";
   private static final String SPECIAL_SYMBOLS_1 = "%()*,;[]{}~";
   private static final String SPECIAL_SYMBOLS_2 = "!&|+-<=>";
   private static final String SPECIAL_SYMBOLS_2_PAIRS = " != && || ++ -- <= == >= ";

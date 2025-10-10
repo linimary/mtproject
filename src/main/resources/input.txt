@@ -1,7 +1,6 @@
-A = 10;
-B = A * 2;
-printf(B);
-
-A = 10;
-B = (A + 2) * A;
-printf(B);
+printf("Enter a number: ");
+int A = scanf();
+printf("Enter a multiplier: ");
+int B = scanf();
+int C = A * B;
+printf(C);

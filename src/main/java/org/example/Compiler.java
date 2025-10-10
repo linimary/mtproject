@@ -1,12 +1,10 @@
 package org.example;
 
-import java.io.File;
 import java.io.FileReader;
 
 public class Compiler {
 
   public static void compile(String file, String className) throws Exception {
-//    Scanner scanner = new Scanner("A = 2 + 3 * 4;\nprintf(A);");
     Scanner scanner = new Scanner(new FileReader(file));
     Emit emit = new Emit();
     Table table = new Table();

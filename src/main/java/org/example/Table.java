@@ -2,23 +2,36 @@ package org.example;
 
 import java.util.HashMap;
 import java.util.Map;
+import org.example.utils.LocalVariableInfo;
+
 
 public class Table {
 
-  private final Map<String, Integer> variables = new HashMap<>();
+  private final Map<String, LocalVariableInfo> variables = new HashMap<>();
   private int nextIndex = 1;
 
-  public void addVariable(String name) {
+  public void addVariable(String name, Class<?> type) {
     if (variables.containsKey(name)) {
-      variables.get(name);
       return;
     }
-    int index = nextIndex++;
-    variables.put(name, index);
+    variables.put(name, new LocalVariableInfo(type, nextIndex++));
   }
 
-  public int getVariableIndex(String name) {
-    return variables.getOrDefault(name, -1);
+  public void addVariable(String name, LocalVariableInfo info) {
+    if (variables.containsKey(name)) {
+      return;
+    }
+
+    if (info.getLocalIndex() <= 0) {
+      info = new LocalVariableInfo(info.getLocalType(), nextIndex++);
+    } else if (info.getLocalIndex() >= nextIndex) {
+      nextIndex = info.getLocalIndex() + 1;
+    }
+    variables.put(name, info);
+  }
+
+  public LocalVariableInfo getVariableInfo(String name) {
+    return variables.get(name);
   }
 
   public boolean containsVariable(String name) {
@@ -28,9 +41,12 @@ public class Table {
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder("Variables:\n");
-    for (Map.Entry<String, Integer> entry : variables.entrySet()) {
-      sb.append(entry.getKey()).append(" -> ").append(entry.getValue()).append("\n");
-    }
+    variables.forEach((name, info) -> sb.append(name)
+        .append(" -> ")
+        .append(info.getLocalType().getSimpleName())
+        .append(" @ ")
+        .append(info.getLocalIndex())
+        .append("\n"));
     return sb.toString();
   }
 }

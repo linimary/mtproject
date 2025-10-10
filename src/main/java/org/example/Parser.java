@@ -6,7 +6,10 @@ import org.example.token.IdentToken;
 import org.example.token.KeywordToken;
 import org.example.token.NumberToken;
 import org.example.token.SpecialSymbolToken;
+import org.example.token.StringToken;
 import org.example.token.Token;
+import org.example.utils.LocalVariableInfo;
+import org.example.utils.TypeUniverse;
 
 public class Parser {
 
@@ -15,6 +18,8 @@ public class Parser {
   private final Table symbolTable;
   private final Diagnostics diag;
   private Token token;
+
+  private String lastPrintedPrompt = null;
 
   public Parser(Scanner scanner, Emit emit, Table symbolTable, Diagnostics diag)
       throws IOException {
@@ -39,105 +44,239 @@ public class Parser {
   }
 
   private void parseStatement() throws IOException {
-    if (token instanceof IdentToken id) {
+    if (token instanceof KeywordToken k && TypeUniverse.isType(k.getValue())) {
+      parseDeclaration();
+    } else if (token instanceof IdentToken id) {
       parseAssignment(id);
-    } else if (token instanceof KeywordToken k && k.getValue().equals("printf")) {
-      parsePrint();
+    } else if (token instanceof KeywordToken k) {
+      if (k.getValue().equals("printf")) {
+        parsePrint();
+      } else if (k.getValue().equals("scanf")) {
+        parseScanfStatement();
+      } else {
+        diag.error(token.line, token.column, "Unexpected keyword: " + k.getValue());
+        nextToken();
+      }
     } else if (token instanceof SpecialSymbolToken s && s.getValue().equals(";")) {
       nextToken();
     } else {
-      diag.error(token.line, token.column,
-          "Unexpected token in statement: " + token.getValue());
+      diag.error(token.line, token.column, "Unexpected token in statement: " + token.getValue());
       nextToken();
     }
+  }
+
+  private void parseDeclaration() throws IOException {
+    Class<?> type = TypeUniverse.getType(token.getValue());
+    nextToken();
+
+    if (!(token instanceof IdentToken id)) {
+      diag.error(token.line, token.column, "Expected variable name");
+      return;
+    }
+
+    String name = id.value;
+    nextToken();
+
+    if (symbolTable.containsVariable(name)) {
+      diag.error(id.line, id.column, "Variable '" + name + "' already declared");
+      while (!(token instanceof SpecialSymbolToken s && s.getValue().equals(";"))) {
+        nextToken();
+      }
+      expect(";");
+      return;
+    }
+
+    LocalVariableInfo info = new LocalVariableInfo(type, emit.defineVariable(name, type));
+    symbolTable.addVariable(name, info);
+
+    if (token instanceof SpecialSymbolToken s && s.getValue().equals("=")) {
+      nextToken();
+      handleAssignment(type, id, info);
+    }
+
+    expect(";");
   }
 
   private void parseAssignment(IdentToken id) throws IOException {
     String name = id.value;
     nextToken();
-    expect("=");
 
-    parseExpression();
-
-    int idx = symbolTable.getVariableIndex(name);
-    if (idx == -1) {
-      idx = emit.defineIntVariable(name);
-      symbolTable.addVariable(name);
+    LocalVariableInfo info = symbolTable.getVariableInfo(name);
+    if (info == null) {
+      diag.error(id.line, id.column, "Variable '" + name + "' not declared");
+      while (!(token instanceof SpecialSymbolToken s && s.getValue().equals(";"))) {
+        nextToken();
+      }
+      expect(";");
+      return;
     }
 
-    emit.emitStoreInt(idx);
+    Class<?> varType = info.getLocalType();
+
+    expect("=");
+
+    handleAssignment(varType, id, info);
     expect(";");
+  }
+
+  private void handleAssignment(Class<?> varType, IdentToken id, LocalVariableInfo info)
+      throws IOException {
+    Class<?> exprType = parseExpression();
+    if (varType == double.class && exprType == int.class) {
+      emit.emitIntToDouble();
+    } else if (varType == int.class && exprType == double.class) {
+      diag.error(id.line, id.column, "Cannot assign double to int without cast");
+    }
+
+    emit.emitStore(varType, info.getLocalIndex());
+  }
+
+  private Class<?> parseExpression() throws IOException {
+    return parseAdditiveExpression();
+  }
+
+  private Class<?> parseAdditiveExpression() throws IOException {
+    Class<?> left = parseMultiplicativeExpression();
+    while (token instanceof SpecialSymbolToken s && (s.getValue().equals("+") || s.getValue()
+        .equals("-"))) {
+      String op = s.getValue();
+      nextToken();
+      Class<?> right = parseMultiplicativeExpression();
+
+      Class<?> resultType =
+          (left == double.class || right == double.class) ? double.class : int.class;
+
+      if (left == int.class && resultType == double.class) {
+        emit.emitIntToDouble();
+      }
+      if (right == int.class && resultType == double.class) {
+        emit.emitIntToDouble();
+      }
+
+      if (op.equals("+")) {
+        emit.emitAdd(resultType);
+      } else {
+        emit.emitSub(resultType);
+      }
+
+      left = resultType;
+    }
+    return left;
+  }
+
+  private Class<?> parsePrimary() throws IOException {
+    if (token instanceof NumberToken n) {
+      String val = n.getValue();
+      nextToken();
+      if (val.contains(".")) {
+        emit.emitPushDouble(Double.parseDouble(val));
+        return double.class;
+      } else {
+        emit.emitPushInt(Integer.parseInt(val));
+        return int.class;
+      }
+    } else if (token instanceof IdentToken id) {
+      String name = id.getValue();
+      nextToken();
+      LocalVariableInfo info = symbolTable.getVariableInfo(name);
+      if (info == null) {
+        diag.error(id.line, id.column, "Undefined variable: " + name);
+        return int.class;
+      }
+      emit.emitLoad(info.getLocalType(), info.getLocalIndex());
+      return info.getLocalType();
+    } else if (token instanceof SpecialSymbolToken s && s.getValue().equals("(")) {
+      nextToken();
+      Class<?> t = parseExpression();
+      expect(")");
+      return t;
+    } else if (token instanceof KeywordToken k && k.getValue().equals("scanf")) {
+      return parseScanf();
+    } else if (token instanceof StringToken str) {
+      emit.emitPrintString(str.getValue());
+      nextToken();
+      return null;
+    } else {
+      diag.error(token.line, token.column, "Unexpected token in expression");
+      nextToken();
+      return int.class;
+    }
+  }
+
+  private Class<?> parseMultiplicativeExpression() throws IOException {
+    Class<?> left = parsePrimary();
+    while (token instanceof SpecialSymbolToken s && (s.getValue().equals("*") || s.getValue()
+        .equals("/") || s.getValue().equals("%"))) {
+      String op = s.getValue();
+      nextToken();
+      Class<?> right = parsePrimary();
+      Class<?> resultType =
+          (left == double.class || right == double.class) ? double.class : int.class;
+
+      if (left == int.class && resultType == double.class) {
+        emit.emitIntToDouble();
+      }
+      if (right == int.class && resultType == double.class) {
+        emit.emitIntToDouble();
+      }
+
+      switch (op) {
+        case "*":
+          emit.emitMul(resultType);
+          break;
+        case "/":
+          emit.emitDiv(resultType);
+          break;
+        case "%":
+          if (resultType == int.class) {
+            emit.emitRem();
+          } else {
+            diag.error(s.line, s.column, "Modulo not supported for doubles");
+          }
+          break;
+      }
+      left = resultType;
+    }
+    return left;
   }
 
   private void parsePrint() throws IOException {
     nextToken();
     expect("(");
-    parseExpression();
-    emit.emitPrintInt();
+
+    if (token instanceof StringToken str) {
+      lastPrintedPrompt = str.getValue();
+      nextToken();
+    } else {
+      Class<?> type = parseExpression();
+      emit.emitPrint(type);
+    }
     expect(")");
     expect(";");
   }
 
-  private void parseExpression() throws IOException {
-    parseAdditiveExpression();
-  }
+  private Class<?> parseScanf() throws IOException {
+    nextToken();
+    expect("(");
+    expect(")");
 
-  private void parseAdditiveExpression() throws IOException {
-    parseMultiplicativeExpression();
-    while (token instanceof SpecialSymbolToken s &&
-        (s.getValue().equals("+") || s.getValue().equals("-"))) {
-      String op = s.getValue();
-      nextToken();
-      parseMultiplicativeExpression();
-      if (op.equals("+")) {
-        emit.emitAdd();
-      } else {
-        emit.emitSub();
-      }
+    if (lastPrintedPrompt != null) {
+      emit.emitPrintString(lastPrintedPrompt);
+      lastPrintedPrompt = null;
     }
+
+    emit.emitCallScanInt();
+    return int.class;
   }
 
-  private void parseMultiplicativeExpression() throws IOException {
-    parsePrimary();
-    while (token instanceof SpecialSymbolToken s &&
-        (s.getValue().equals("*") || s.getValue().equals("/") || s.getValue().equals("%"))) {
-      String op = s.getValue();
-      nextToken();
-      parsePrimary();
-      switch (op) {
-        case "*":
-          emit.emitMul();
-          break;
-        case "/":
-          emit.emitDiv();
-          break;
-        case "%":
-          emit.emitRem();
-          break;
-      }
-    }
-  }
+  private void parseScanfStatement() throws IOException {
+    nextToken();
+    expect("(");
+    expect(")");
 
-  private void parsePrimary() throws IOException {
-    if (token instanceof NumberToken n) {
-      emit.emitPushInt(Integer.parseInt(n.getValue()));
-      nextToken();
-    } else if (token instanceof IdentToken id) {
-      String name = id.getValue();
-      nextToken();
-      int idx = symbolTable.getVariableIndex(name);
-      if (idx == -1) {
-        diag.error(id.line, id.column, "Undefined variable: " + name);
-      } else {
-        emit.emitLoadInt(idx);
-      }
-    } else if (token instanceof SpecialSymbolToken s && s.getValue().equals("(")) {
-      nextToken();
-      parseExpression();
-      expect(")");
-    } else {
-      diag.error(token.line, token.column, "Unexpected token in expression: " + token.getValue());
-      nextToken();
+    if (lastPrintedPrompt != null) {
+      emit.emitPrintString(lastPrintedPrompt);
+      lastPrintedPrompt = null;
     }
   }
 
