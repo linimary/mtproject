@@ -60,8 +60,8 @@ public class Parser {
     } else if (token instanceof SpecialSymbolToken s && s.getValue().equals(";")) {
       nextToken();
     } else {
-      diag.error(token.line, token.column, "Unexpected token in statement: " + token.getValue());
-      nextToken();
+      Class<?> exprType = parseExpression();
+      expect(";");
     }
   }
 
@@ -131,8 +131,119 @@ public class Parser {
     emit.emitStore(varType, info.getLocalIndex());
   }
 
+  private Class<?> parsePrimary() throws IOException {
+    if (token instanceof SpecialSymbolToken s) {
+      switch (s.getValue()) {
+        case "~":
+          nextToken();
+          Class<?> t = parsePrimary();
+          emit.emitBitwiseNot();
+          return t;
+        case "++":
+        case "--":
+          String op = s.getValue();
+          nextToken();
+          if (!(token instanceof IdentToken id)) {
+            diag.error(token.line, token.column, "Expected identifier after " + op);
+            return int.class;
+          }
+          LocalVariableInfo info = symbolTable.getVariableInfo(id.getValue());
+          if (info == null) {
+            diag.error(id.line, id.column, "Undefined variable: " + id.getValue());
+            nextToken();
+            return int.class;
+          }
+          emit.emitLoad(info.getLocalType(), info.getLocalIndex());
+          emit.emitPushInt(1);
+          if (op.equals("++")) {
+            emit.emitAdd(int.class);
+          } else {
+            emit.emitSub(int.class);
+          }
+          emit.emitStore(info.getLocalType(), info.getLocalIndex());
+          emit.emitLoad(info.getLocalType(), info.getLocalIndex());
+          nextToken();
+          return int.class;
+      }
+    }
+
+    if (token instanceof IdentToken id) {
+      String name = id.getValue();
+      nextToken();
+      LocalVariableInfo info = symbolTable.getVariableInfo(name);
+      if (info == null) {
+        diag.error(id.line, id.column, "Undefined variable: " + name);
+        return int.class;
+      }
+
+      if (token instanceof SpecialSymbolToken s2 && (s2.getValue().equals("++") || s2.getValue()
+          .equals("--"))) {
+        String op = s2.getValue();
+        nextToken();
+        emit.emitLoad(info.getLocalType(), info.getLocalIndex());
+        emit.emitDup(info.getLocalType());
+        emit.emitPushInt(1);
+        if (op.equals("++")) {
+          emit.emitAdd(int.class);
+        } else {
+          emit.emitSub(int.class);
+        }
+        emit.emitStore(info.getLocalType(), info.getLocalIndex());
+        return int.class;
+      }
+
+      emit.emitLoad(info.getLocalType(), info.getLocalIndex());
+      return info.getLocalType();
+    }
+
+    if (token instanceof NumberToken n) {
+      String val = n.getValue();
+      nextToken();
+      if (val.contains(".")) {
+        emit.emitPushDouble(Double.parseDouble(val));
+        return double.class;
+      } else {
+        emit.emitPushInt(Integer.parseInt(val));
+        return int.class;
+      }
+    } else if (token instanceof SpecialSymbolToken s && s.getValue().equals("(")) {
+      nextToken();
+      Class<?> t = parseExpression();
+      expect(")");
+      return t;
+    } else if (token instanceof KeywordToken k && k.getValue().equals("scanf")) {
+      return parseScanf();
+    } else {
+      diag.error(token.line, token.column, "Unexpected token in expression: " + token.getValue());
+      nextToken();
+      return int.class;
+    }
+  }
+
   private Class<?> parseExpression() throws IOException {
-    return parseAdditiveExpression();
+    return parseBitwiseOrExpression();
+  }
+
+  private Class<?> parseBitwiseOrExpression() throws IOException {
+    Class<?> left = parseBitwiseAndExpression();
+    while (token instanceof SpecialSymbolToken s && s.getValue().equals("|")) {
+      nextToken();
+      Class<?> right = parseBitwiseAndExpression();
+      emit.emitBitwiseOr(int.class);
+      left = int.class;
+    }
+    return left;
+  }
+
+  private Class<?> parseBitwiseAndExpression() throws IOException {
+    Class<?> left = parseAdditiveExpression();
+    while (token instanceof SpecialSymbolToken s && s.getValue().equals("&")) {
+      nextToken();
+      Class<?> right = parseAdditiveExpression();
+      emit.emitBitwiseAnd(int.class);
+      left = int.class;
+    }
+    return left;
   }
 
   private Class<?> parseAdditiveExpression() throws IOException {
@@ -142,7 +253,6 @@ public class Parser {
       String op = s.getValue();
       nextToken();
       Class<?> right = parseMultiplicativeExpression();
-
       Class<?> resultType =
           (left == double.class || right == double.class) ? double.class : int.class;
 
@@ -162,45 +272,6 @@ public class Parser {
       left = resultType;
     }
     return left;
-  }
-
-  private Class<?> parsePrimary() throws IOException {
-    if (token instanceof NumberToken n) {
-      String val = n.getValue();
-      nextToken();
-      if (val.contains(".")) {
-        emit.emitPushDouble(Double.parseDouble(val));
-        return double.class;
-      } else {
-        emit.emitPushInt(Integer.parseInt(val));
-        return int.class;
-      }
-    } else if (token instanceof IdentToken id) {
-      String name = id.getValue();
-      nextToken();
-      LocalVariableInfo info = symbolTable.getVariableInfo(name);
-      if (info == null) {
-        diag.error(id.line, id.column, "Undefined variable: " + name);
-        return int.class;
-      }
-      emit.emitLoad(info.getLocalType(), info.getLocalIndex());
-      return info.getLocalType();
-    } else if (token instanceof SpecialSymbolToken s && s.getValue().equals("(")) {
-      nextToken();
-      Class<?> t = parseExpression();
-      expect(")");
-      return t;
-    } else if (token instanceof KeywordToken k && k.getValue().equals("scanf")) {
-      return parseScanf();
-    } else if (token instanceof StringToken str) {
-      emit.emitPrintString(str.getValue());
-      nextToken();
-      return null;
-    } else {
-      diag.error(token.line, token.column, "Unexpected token in expression");
-      nextToken();
-      return int.class;
-    }
   }
 
   private Class<?> parseMultiplicativeExpression() throws IOException {

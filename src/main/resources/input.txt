@@ -4,3 +4,19 @@ printf("Enter a multiplier: ");
 int B = scanf();
 int C = A * B;
 printf(C);
+
+printf("D: ");
+int D = scanf();
+int E = scanf();
+int F = (D * D + E * E) % 2;
+printf(F);
+
+printf("G: ");
+int G = scanf();
+int H = G & 3 | 2;
+printf(H);
+
+printf("I: ");
+int I = scanf();
+int J = (I * 2 + 3) & 7 | 1;
+printf(J);

@@ -114,6 +114,35 @@ public class Emit {
     mv.visitInsn(IREM);
   }
 
+  public void emitBitwiseOr(Class<?> type) {
+    mv.visitInsn(IOR);
+  }
+
+  public void emitBitwiseAnd(Class<?> type) {
+    mv.visitInsn(IAND);
+  }
+
+  public void emitBitwiseNot() {
+    mv.visitInsn(ICONST_M1);
+    mv.visitInsn(IXOR);
+  }
+
+  public void emitInc(int index) {
+    mv.visitIincInsn(index, 1);
+  }
+
+  public void emitDec(int index) {
+    mv.visitIincInsn(index, -1);
+  }
+
+  public void emitDup(Class<?> type) {
+    if (type == double.class) {
+      mv.visitInsn(DUP2);
+    } else {
+      mv.visitInsn(DUP);
+    }
+  }
+
   public void emitPrint(Class<?> type) {
     mv.visitFieldInsn(GETSTATIC, "java/lang/System", "out", "Ljava/io/PrintStream;");
     if (type == int.class) {
