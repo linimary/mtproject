@@ -1,0 +1,16 @@
+int A;
+int B;
+A = 5;
+B = 10;
+
+if (A > 0)
+    B = 1;
+else
+    B = 2;
+
+printf(B);
+
+
+
+
+

@@ -10,6 +10,7 @@ import org.example.token.StringToken;
 import org.example.token.Token;
 import org.example.utils.LocalVariableInfo;
 import org.example.utils.TypeUniverse;
+import org.objectweb.asm.Label;
 
 public class Parser {
 
@@ -47,19 +48,28 @@ public class Parser {
   }
 
   private void parseStatement() throws IOException {
-    if (token instanceof KeywordToken k && TypeUniverse.isType(k.getValue())) {
-      parseDeclaration();
-    } else if (token instanceof IdentToken id) {
-      parseAssignment(id);
-    } else if (token instanceof KeywordToken k) {
-      if (k.getValue().equals("printf")) {
-        parsePrint();
-      } else if (k.getValue().equals("scanf")) {
-        parseScanfStatement();
+    System.out.println(token.getClass().getSimpleName() + " : '" + token.getValue() + "'");
+
+    if (token instanceof KeywordToken k) {
+      switch (k.getValue()) {
+        case "if":
+          parseIfStatement();
+          return;
+        case "printf":
+          parsePrint();
+          return;
+        case "scanf":
+          parseScanfStatement();
+          return;
+      }
+      if (TypeUniverse.isType(k.getValue())) {
+        parseDeclaration();
       } else {
         diag.error(token.line, token.column, "Unexpected keyword: " + k.getValue());
         nextToken();
       }
+    } else if (token instanceof IdentToken id) {
+      parseAssignment(id);
     } else if (token instanceof SpecialSymbolToken s && s.getValue().equals(";")) {
       nextToken();
     } else {
@@ -239,11 +249,26 @@ public class Parser {
   }
 
   private Class<?> parseBitwiseAndExpression() throws IOException {
-    Class<?> left = parseAdditiveExpression();
+    Class<?> left = parseRelationalExpression();
     while (token instanceof SpecialSymbolToken s && s.getValue().equals("&")) {
       nextToken();
-      Class<?> right = parseAdditiveExpression();
+      Class<?> right = parseRelationalExpression();
       emit.emitBitwiseAnd(int.class);
+      left = int.class;
+    }
+    return left;
+  }
+
+  private Class<?> parseRelationalExpression() throws IOException {
+    Class<?> left = parseAdditiveExpression();
+    while (token instanceof SpecialSymbolToken s &&
+        (s.getValue().equals(">") || s.getValue().equals("<") ||
+            s.getValue().equals(">=") || s.getValue().equals("<=") ||
+            s.getValue().equals("==") || s.getValue().equals("!="))) {
+      String op = s.getValue();
+      nextToken();
+      Class<?> right = parseAdditiveExpression();
+      emit.emitCompare(op, left, right);
       left = int.class;
     }
     return left;
@@ -251,27 +276,24 @@ public class Parser {
 
   private Class<?> parseAdditiveExpression() throws IOException {
     Class<?> left = parseMultiplicativeExpression();
-    while (token instanceof SpecialSymbolToken s && (s.getValue().equals("+") || s.getValue()
-        .equals("-"))) {
+    while (token instanceof SpecialSymbolToken s &&
+        (s.getValue().equals("+") || s.getValue().equals("-"))) {
       String op = s.getValue();
       nextToken();
       Class<?> right = parseMultiplicativeExpression();
       Class<?> resultType =
           (left == double.class || right == double.class) ? double.class : int.class;
-
       if (left == int.class && resultType == double.class) {
         emit.emitIntToDouble();
       }
       if (right == int.class && resultType == double.class) {
         emit.emitIntToDouble();
       }
-
       if (op.equals("+")) {
         emit.emitAdd(resultType);
       } else {
         emit.emitSub(resultType);
       }
-
       left = resultType;
     }
     return left;
@@ -279,21 +301,19 @@ public class Parser {
 
   private Class<?> parseMultiplicativeExpression() throws IOException {
     Class<?> left = parsePrimary();
-    while (token instanceof SpecialSymbolToken s && (s.getValue().equals("*") || s.getValue()
-        .equals("/") || s.getValue().equals("%"))) {
+    while (token instanceof SpecialSymbolToken s &&
+        (s.getValue().equals("*") || s.getValue().equals("/") || s.getValue().equals("%"))) {
       String op = s.getValue();
       nextToken();
       Class<?> right = parsePrimary();
       Class<?> resultType =
           (left == double.class || right == double.class) ? double.class : int.class;
-
       if (left == int.class && resultType == double.class) {
         emit.emitIntToDouble();
       }
       if (right == int.class && resultType == double.class) {
         emit.emitIntToDouble();
       }
-
       switch (op) {
         case "*":
           emit.emitMul(resultType);
@@ -312,6 +332,46 @@ public class Parser {
       left = resultType;
     }
     return left;
+  }
+
+  private void parseIfStatement() throws IOException {
+    expect("if");
+    expect("(");
+    Class<?> condType = parseExpression();
+    expect(")");
+
+    Label elseLabel = new Label();
+    Label endLabel = new Label();
+
+    emit.emitJumpIfFalse(condType, elseLabel);
+
+    if (token instanceof SpecialSymbolToken s && s.getValue().equals("{")) {
+      parseBlock();
+    } else {
+      parseStatement();
+    }
+
+    emit.emitGoto(endLabel);
+    emit.emitLabel(elseLabel);
+
+    if (token instanceof KeywordToken k && k.getValue().equals("else")) {
+      nextToken();
+      if (token instanceof SpecialSymbolToken s && s.getValue().equals("{")) {
+        parseBlock();
+      } else {
+        parseStatement();
+      }
+    }
+
+    emit.emitLabel(endLabel);
+  }
+
+  private void parseBlock() throws IOException {
+    expect("{");
+    while (!(token instanceof SpecialSymbolToken s && s.getValue().equals("}"))) {
+      parseStatement();
+    }
+    expect("}");
   }
 
   private void parsePrint() throws IOException {
@@ -359,7 +419,8 @@ public class Parser {
   }
 
   private void expect(String expected) throws IOException {
-    if (token instanceof SpecialSymbolToken s && s.getValue().equals(expected)) {
+    if ((token instanceof SpecialSymbolToken s && s.getValue().equals(expected)) ||
+        (token instanceof KeywordToken k && k.getValue().equals(expected))) {
       nextToken();
     } else {
       diag.error(token.line, token.column,

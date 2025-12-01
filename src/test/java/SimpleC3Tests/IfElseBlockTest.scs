@@ -1,0 +1,13 @@
+int A = 9;
+int B = 0;
+
+if (A > 0) {
+    B = 1;
+    A = 3;
+} else {
+    B = 2;
+    A = 4;
+}
+
+printf(A);
+printf(B);
