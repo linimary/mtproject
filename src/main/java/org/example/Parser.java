@@ -48,8 +48,6 @@ public class Parser {
   }
 
   private void parseStatement() throws IOException {
-    System.out.println(token.getClass().getSimpleName() + " : '" + token.getValue() + "'");
-
     if (token instanceof KeywordToken k) {
       switch (k.getValue()) {
         case "if":
