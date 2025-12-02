@@ -139,7 +139,7 @@ public class Parser {
   }
 
   private void parseAssignment(IdentToken id) throws IOException {
-    String name = id.value;
+    String name = id.getValue();
     nextToken();
 
     LocalVariableInfo info = symbolTable.getVariableInfo(name);
@@ -154,9 +154,51 @@ public class Parser {
 
     Class<?> varType = info.getLocalType();
 
-    expect("=");
+    if (token instanceof SpecialSymbolToken s) {
+      String op = s.getValue();
+      if (op.equals("=")) {
+        nextToken();
+        handleAssignment(varType, id, info);
+      } else if (op.equals("+=") || op.equals("-=") || op.equals("*=") || op.equals("/=")
+          || op.equals("%=")) {
 
-    handleAssignment(varType, id, info);
+        nextToken();
+
+        emit.emitLoad(varType, info.getLocalIndex());
+
+        Class<?> exprType = parseExpression();
+
+        Class<?> resultType =
+            (varType == double.class || exprType == double.class) ? double.class : int.class;
+
+        if (varType == double.class && exprType == int.class) {
+          emit.emitIntToDouble();
+        } else if (varType == int.class && exprType == double.class) {
+          diag.error(id.line, id.column, "Cannot assign double to int without cast");
+        }
+
+        switch (op) {
+          case "+=" -> emit.emitAdd(resultType);
+          case "-=" -> emit.emitSub(resultType);
+          case "*=" -> emit.emitMul(resultType);
+          case "/=" -> emit.emitDiv(resultType);
+          case "%=" -> {
+            if (resultType == int.class) {
+              emit.emitRem();
+            } else {
+              diag.error(id.line, id.column, "Modulo not supported for doubles");
+            }
+          }
+        }
+
+        emit.emitStore(varType, info.getLocalIndex());
+
+      } else {
+        diag.error(s.line, s.column, "Expected assignment operator but found " + op);
+        nextToken();
+      }
+    }
+
     expect(";");
   }
 

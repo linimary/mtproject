@@ -1,0 +1,4 @@
+int d;
+d = 20;
+d /= 5;
+printf(d);

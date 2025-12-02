@@ -1,0 +1,4 @@
+int e;
+e = 17;
+e %= 3;
+printf(e);

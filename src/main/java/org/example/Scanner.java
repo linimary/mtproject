@@ -26,7 +26,8 @@ public class Scanner {
       " int double char bool string if else while for return break continue class printf scanf ";
   private static final String SPECIAL_SYMBOLS_1 = "%()*,;[]{}~";
   private static final String SPECIAL_SYMBOLS_2 = "!&|+-<=>";
-  private static final String SPECIAL_SYMBOLS_2_PAIRS = " != && || ++ -- <= == >= ";
+  private static final String SPECIAL_SYMBOLS_2_PAIRS =
+      " != && || ++ -- <= == >= += -= *= /= %=";
 
   private final Reader reader;
   private char ch;
@@ -80,176 +81,223 @@ public class Scanner {
   }
 
   public Token next() throws IOException {
-    int startColumn;
-    int startLine;
+    int startLine = line;
+    int startColumn = column;
 
     while (true) {
-      startColumn = column;
-      startLine = line;
+      if (Character.isWhitespace(ch)) {
+        readNextChar();
+        continue;
+      }
+
+      if (ch == EOF) {
+        return new EOFToken(startLine, startColumn);
+      }
 
       if (Character.isLetter(ch) || ch == '_' || ch == '.') {
         StringBuilder sb = new StringBuilder();
-
         while (Character.isLetterOrDigit(ch) || ch == '_' || ch == '.') {
           sb.append(ch);
           readNextChar();
         }
-
         String id = sb.toString();
-
         if (id.equals("true") || id.equals("false")) {
           return new BooleanToken(startLine, startColumn, id.equals("true"));
         } else if (KEYWORDS.contains(" " + id + " ")) {
           return new KeywordToken(startLine, startColumn, id);
         }
-
         return new IdentToken(startLine, startColumn, id);
+      }
 
-      } else if (Character.isDigit(ch)) {
+      if (Character.isDigit(ch)) {
         StringBuilder sb = new StringBuilder();
-
         while (Character.isDigit(ch)) {
           sb.append(ch);
           readNextChar();
         }
-
         if (ch == '.') {
           sb.append(ch);
           readNextChar();
-
           while (Character.isDigit(ch)) {
             sb.append(ch);
             readNextChar();
           }
-
-          return new DoubleToken(startLine, startColumn,
-              Double.parseDouble(sb.toString()));
+          return new DoubleToken(startLine, startColumn, Double.parseDouble(sb.toString()));
         }
-
         return new NumberToken(startLine, startColumn, Long.parseLong(sb.toString()));
+      }
 
-      } else if (ch == '\'') {
+      if (ch == '\'') {
         readNextChar();
-        char ch1 = ch;
-
+        char value = ch;
         if (ch == ESCAPE) {
           readNextChar();
-          ch1 = unEscape(ch);
+          value = unEscape(ch);
         }
-
         readNextChar();
+        return new CharToken(startLine, startColumn, value);
+      }
 
-        if (ch == '\'') {
-          readNextChar();
-        }
-
-        return new CharToken(startLine, startColumn, ch1);
-
-      } else if (ch == '"') {
+      if (ch == '"') {
         StringBuilder sb = new StringBuilder();
         readNextChar();
-
         while (ch != '"' && ch != EOF) {
-          char ch1 = ch;
-
+          char c = ch;
           if (ch == ESCAPE) {
             readNextChar();
-            ch1 = unEscape(ch);
+            c = unEscape(ch);
           }
-
-          sb.append(ch1);
+          sb.append(c);
           readNextChar();
         }
         readNextChar();
-
         return new StringToken(startLine, startColumn, sb.toString());
+      }
 
-      } else if (SPECIAL_SYMBOLS_1.indexOf(ch) >= 0) {
-        char ch1 = ch;
+      if (ch == '/') {
         readNextChar();
-
-        return new SpecialSymbolToken(startLine, startColumn, String.valueOf(ch1));
-
-      } else if (SPECIAL_SYMBOLS_2.indexOf(ch) >= 0) {
-        char ch1 = ch;
-        readNextChar();
-        char ch2 = ch;
-
-        if (SPECIAL_SYMBOLS_2_PAIRS.contains(" " + ch1 + ch2 + " ")) {
-          readNextChar();
-          return new SpecialSymbolToken(startLine, startColumn, "" + ch1 + ch2);
-        }
-
-        return new SpecialSymbolToken(startLine, startColumn, String.valueOf(ch1));
-
-      } else if (Character.isWhitespace(ch)) {
-        readNextChar();
-        continue;
-
-      } else if (ch == '/') {
-        char ch1 = ch;
-        readNextChar();
-
         if (ch == '/') {
-          if (skipComments) {
-
-            while (ch != CR && ch != LF && ch != EOF) {
-              readNextChar();
-            }
-
+          StringBuilder sb = new StringBuilder();
+          while (ch != CR && ch != LF && ch != EOF) {
+            sb.append(ch);
             readNextChar();
-          } else {
-            StringBuilder sb = new StringBuilder();
-
-            while (ch != CR && ch != LF && ch != EOF) {
+          }
+          readNextChar();
+          if (skipComments) {
+            continue;
+          }
+          return new CommentToken(startLine, startColumn, sb.toString(), true);
+        }
+        if (ch == '*') {
+          readNextChar();
+          StringBuilder sb = new StringBuilder();
+          do {
+            while (ch != '*' && ch != EOF) {
               sb.append(ch);
               readNextChar();
             }
             readNextChar();
-
-            return new CommentToken(startLine, startColumn, sb.toString(), true);
-          }
-        } else if (ch == '*') {
+          } while (ch != '/' && ch != EOF);
+          readNextChar();
           if (skipComments) {
-            readNextChar();
-
-            do {
-              while (ch != '*' && ch != EOF) {
-                readNextChar();
-              }
-              readNextChar();
-            } while (ch != '/' && ch != EOF);
-
-            readNextChar();
-          } else {
-            StringBuilder sb = new StringBuilder();
-            readNextChar();
-
-            do {
-              while (ch != '*' && ch != EOF) {
-                sb.append(ch);
-                readNextChar();
-              }
-              readNextChar();
-            } while (ch != '/' && ch != EOF);
-
-            readNextChar();
-
-            return new CommentToken(startLine, startColumn, sb.toString(), false);
+            continue;
           }
-        } else {
-          return new SpecialSymbolToken(startLine, startColumn, String.valueOf(ch1));
+          return new CommentToken(startLine, startColumn, sb.toString(), false);
         }
-        continue;
-
-      } else if (ch == EOF) {
-        return new EOFToken(startLine, startColumn);
-
-      } else {
-        String s = String.valueOf(ch);
-        readNextChar();
-        return new OtherToken(startLine, startColumn, s);
+        if (ch == '=') {
+          readNextChar();
+          return new SpecialSymbolToken(startLine, startColumn, "/=");
+        }
+        return new SpecialSymbolToken(startLine, startColumn, "/");
       }
+
+      if (ch == '+' || ch == '-' || ch == '*' || ch == '%' || ch == '=' || ch == '!' ||
+          ch == '<' || ch == '>' || ch == '&' || ch == '|') {
+        char first = ch;
+        readNextChar();
+        char second = ch;
+
+        String op = null;
+        switch (first) {
+          case '+':
+            if (second == '=') {
+              op = "+=";
+              readNextChar();
+            } else if (second == '+') {
+              op = "++";
+              readNextChar();
+            } else {
+              op = "+";
+            }
+            break;
+          case '-':
+            if (second == '=') {
+              op = "-=";
+              readNextChar();
+            } else if (second == '-') {
+              op = "--";
+              readNextChar();
+            } else {
+              op = "-";
+            }
+            break;
+          case '*':
+            if (second == '=') {
+              op = "*=";
+              readNextChar();
+            } else {
+              op = "*";
+            }
+            break;
+          case '%':
+            if (second == '=') {
+              op = "%=";
+              readNextChar();
+            } else {
+              op = "%";
+            }
+            break;
+          case '=':
+            if (second == '=') {
+              op = "==";
+              readNextChar();
+            } else {
+              op = "=";
+            }
+            break;
+          case '!':
+            if (second == '=') {
+              op = "!=";
+              readNextChar();
+            } else {
+              op = "!";
+            }
+            break;
+          case '<':
+            if (second == '=') {
+              op = "<=";
+              readNextChar();
+            } else {
+              op = "<";
+            }
+            break;
+          case '>':
+            if (second == '=') {
+              op = ">=";
+              readNextChar();
+            } else {
+              op = ">";
+            }
+            break;
+          case '&':
+            if (second == '&') {
+              op = "&&";
+              readNextChar();
+            } else {
+              op = "&";
+            }
+            break;
+          case '|':
+            if (second == '|') {
+              op = "||";
+              readNextChar();
+            } else {
+              op = "|";
+            }
+            break;
+        }
+        return new SpecialSymbolToken(startLine, startColumn, op);
+      }
+
+      if (SPECIAL_SYMBOLS_1.indexOf(ch) >= 0) {
+        char s = ch;
+        readNextChar();
+        return new SpecialSymbolToken(startLine, startColumn, String.valueOf(s));
+      }
+
+      char unknown = ch;
+      readNextChar();
+      return new OtherToken(startLine, startColumn, String.valueOf(unknown));
     }
   }
 }
