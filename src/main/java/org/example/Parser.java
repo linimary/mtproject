@@ -24,6 +24,9 @@ public class Parser {
 
   private final String className;
 
+  private Label currentBreakLabel = null;
+  private Label currentContinueLabel = null;
+
   public Parser(Scanner scanner, Emit emit, Table symbolTable, Diagnostics diag, String className)
       throws IOException {
     this.scanner = scanner;
@@ -53,18 +56,35 @@ public class Parser {
         case "if":
           parseIfStatement();
           return;
+
+        case "while":
+          parseWhileStatement();
+          return;
+
+        case "break":
+          parseBreak();
+          return;
+
+        case "continue":
+          parseContinue();
+          return;
+
         case "printf":
           parsePrint();
           return;
+
         case "scanf":
           parseScanfStatement();
           return;
-      }
-      if (TypeUniverse.isType(k.getValue())) {
-        parseDeclaration();
-      } else {
-        diag.error(token.line, token.column, "Unexpected keyword: " + k.getValue());
-        nextToken();
+        default:
+          if (TypeUniverse.isType(k.getValue())) {
+            parseDeclaration();
+            return;
+          } else {
+            diag.error(token.line, token.column, "Unexpected keyword: " + k.getValue());
+            nextToken();
+            return;
+          }
       }
     } else if (token instanceof IdentToken id) {
       parseAssignment(id);
@@ -364,6 +384,64 @@ public class Parser {
     emit.emitLabel(endLabel);
   }
 
+  private void parseWhileStatement() throws IOException {
+    expect("while");
+    expect("(");
+
+    Label startLabel = new Label();
+    Label endLabel = new Label();
+
+    emit.emitLabel(startLabel);
+
+    Class<?> condType = parseExpression();
+    expect(")");
+
+    emit.emitJumpIfFalse(condType, endLabel);
+
+    Label oldBreak = currentBreakLabel;
+    Label oldContinue = currentContinueLabel;
+
+    currentBreakLabel = endLabel;
+    currentContinueLabel = startLabel;
+
+    if (token instanceof SpecialSymbolToken s && s.getValue().equals("{")) {
+      parseBlock();
+    } else {
+      parseStatement();
+    }
+
+    currentBreakLabel = oldBreak;
+    currentContinueLabel = oldContinue;
+
+    emit.emitGoto(startLabel);
+    emit.emitLabel(endLabel);
+  }
+
+
+  private void parseContinue() throws IOException {
+    expect("continue");
+    expect(";");
+
+    if (currentContinueLabel == null) {
+      diag.error(token.line, token.column, "continue not inside loop");
+      return;
+    }
+
+    emit.emitGoto(currentContinueLabel);
+  }
+
+  private void parseBreak() throws IOException {
+    expect("break");
+    expect(";");
+
+    if (currentBreakLabel == null) {
+      diag.error(token.line, token.column, "break not inside loop");
+      return;
+    }
+
+    emit.emitGoto(currentBreakLabel);
+  }
+
   private void parseBlock() throws IOException {
     expect("{");
     while (!(token instanceof SpecialSymbolToken s && s.getValue().equals("}"))) {
@@ -424,5 +502,9 @@ public class Parser {
       diag.error(token.line, token.column,
           "Expected '" + expected + "' but found '" + token.getValue() + "'");
     }
+  }
+
+  private boolean isInt(Class<?> t) {
+    return t == int.class || t == boolean.class;
   }
 }

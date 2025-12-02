@@ -1,0 +1,21 @@
+int A;
+int B;
+
+A = 0;
+B = 0;
+
+while (A < 10)
+{
+    A = A + 1;
+
+    if (A == 3) {
+        continue;
+    }
+
+    if (A == 7)
+        break;
+
+    B = B + 1;
+}
+
+printf(B);

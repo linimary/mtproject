@@ -1,0 +1,7 @@
+int A;
+A = 0;
+
+while (A < 5)
+    A = A + 1;
+
+printf(A);
