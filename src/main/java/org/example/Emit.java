@@ -382,6 +382,22 @@ public class Emit {
     mv.visitLabel(endLabel);
   }
 
+  public void emitLogicalAnd() {
+    mv.visitInsn(ICONST_0);
+    mv.visitInsn(ISUB);
+    mv.visitInsn(ICONST_0);
+    mv.visitInsn(ISUB);
+    mv.visitInsn(IAND);
+  }
+
+  public void emitLogicalOr() {
+    mv.visitInsn(ICONST_0);
+    mv.visitInsn(ISUB);
+    mv.visitInsn(ICONST_0);
+    mv.visitInsn(ISUB);
+    mv.visitInsn(IOR);
+  }
+
   public void finish() {
     if (mv == mainMv) {
       mv.visitInsn(RETURN);

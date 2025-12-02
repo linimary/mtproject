@@ -298,7 +298,29 @@ public class Parser {
   }
 
   private Class<?> parseExpression() throws IOException {
-    return parseBitwiseOrExpression();
+    return parseLogicalOrExpression();
+  }
+
+  private Class<?> parseLogicalOrExpression() throws IOException {
+    Class<?> left = parseLogicalAndExpression();
+    while (token instanceof SpecialSymbolToken s && s.getValue().equals("||")) {
+      nextToken();
+      Class<?> right = parseLogicalAndExpression();
+      emit.emitLogicalOr();
+      left = int.class;
+    }
+    return left;
+  }
+
+  private Class<?> parseLogicalAndExpression() throws IOException {
+    Class<?> left = parseBitwiseOrExpression();
+    while (token instanceof SpecialSymbolToken s && s.getValue().equals("&&")) {
+      nextToken();
+      Class<?> right = parseBitwiseOrExpression();
+      emit.emitLogicalAnd();
+      left = int.class;
+    }
+    return left;
   }
 
   private Class<?> parseBitwiseOrExpression() throws IOException {
