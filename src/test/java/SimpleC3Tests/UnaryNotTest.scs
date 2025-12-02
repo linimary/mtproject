@@ -1,0 +1,6 @@
+int mainVal;
+mainVal = 0;
+printf(!mainVal);
+
+mainVal = 1;
+printf(!mainVal);

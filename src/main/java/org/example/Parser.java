@@ -180,6 +180,23 @@ public class Parser {
           Class<?> t = parsePrimary();
           emit.emitBitwiseNot();
           return t;
+        case "!":
+          nextToken();
+          Class<?> condType = parsePrimary();
+          if (condType != int.class && condType != boolean.class) {
+            diag.error(token.line, token.column, "Logical NOT requires int or boolean");
+          }
+          emit.emitLogicalNot();
+          return int.class;
+
+        case "-":
+          nextToken();
+          Class<?> numType = parsePrimary();
+          if (numType != int.class && numType != double.class) {
+            diag.error(token.line, token.column, "Unary '-' requires int or double");
+          }
+          emit.emitNegate(numType);
+          return numType;
         case "++":
         case "--":
           String op = s.getValue();

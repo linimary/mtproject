@@ -1,7 +1,9 @@
 package org.example;
 
 import static org.objectweb.asm.Opcodes.DCONST_0;
+import static org.objectweb.asm.Opcodes.DNEG;
 import static org.objectweb.asm.Opcodes.DRETURN;
+import static org.objectweb.asm.Opcodes.INEG;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.IRETURN;
 import static org.objectweb.asm.Opcodes.ACC_PUBLIC;
@@ -361,6 +363,33 @@ public class Emit {
     mv.visitMethodInsn(INVOKESTATIC, className, name, desc, false);
   }
 
+  public void emitNegate(Class<?> type) {
+    if (type == int.class) {
+      mv.visitInsn(INEG);
+    } else if (type == double.class) {
+      mv.visitInsn(DNEG);
+    }
+  }
+
+  public void emitLogicalNot() {
+    Label trueLabel = new Label();
+    Label endLabel = new Label();
+    mv.visitJumpInsn(IFEQ, trueLabel);
+    mv.visitInsn(ICONST_0);
+    mv.visitJumpInsn(GOTO, endLabel);
+    mv.visitLabel(trueLabel);
+    mv.visitInsn(ICONST_1);
+    mv.visitLabel(endLabel);
+  }
+
+  public void finish() {
+    if (mv == mainMv) {
+      mv.visitInsn(RETURN);
+      mv.visitMaxs(4, nextLocalIndex);
+      mv.visitEnd();
+    }
+  }
+
   private String typeToDescriptor(Class<?> t) {
     if (t == int.class) {
       return "I";
@@ -372,14 +401,6 @@ public class Emit {
       return "V";
     }
     return "Ljava/lang/Object;";
-  }
-
-  public void finish() {
-    if (mv == mainMv) {
-      mv.visitInsn(RETURN);
-      mv.visitMaxs(4, nextLocalIndex);
-      mv.visitEnd();
-    }
   }
 
   public void writeClassToFile(String fileName) throws Exception {

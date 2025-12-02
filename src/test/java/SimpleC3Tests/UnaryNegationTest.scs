@@ -1,0 +1,8 @@
+int a;
+a = 5;
+printf(-a);
+
+int b;
+b = 10;
+printf(-b);
+
