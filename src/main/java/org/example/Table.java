@@ -1,52 +1,79 @@
 package org.example;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
+import org.example.tablesymbol.FunctionInfo;
 import org.example.utils.LocalVariableInfo;
-
 
 public class Table {
 
-  private final Map<String, LocalVariableInfo> variables = new HashMap<>();
+  private final Deque<Map<String, LocalVariableInfo>> scopes = new ArrayDeque<>();
+  private final Map<String, FunctionInfo> functions = new HashMap<>();
+
   private int nextIndex = 1;
 
-  public void addVariable(String name, Class<?> type) {
-    if (variables.containsKey(name)) {
-      return;
-    }
-    variables.put(name, new LocalVariableInfo(type, nextIndex++));
+  public Table() {
+    enterScope();
+  }
+
+  public void enterScope() {
+    scopes.push(new HashMap<>());
+  }
+
+  public void exitScope() {
+    scopes.pop();
+  }
+
+  private Map<String, LocalVariableInfo> currentScope() {
+    return scopes.peek();
   }
 
   public void addVariable(String name, LocalVariableInfo info) {
-    if (variables.containsKey(name)) {
-      return;
-    }
+    currentScope().put(name, info);
+  }
 
-    if (info.getLocalIndex() <= 0) {
-      info = new LocalVariableInfo(info.getLocalType(), nextIndex++);
-    } else if (info.getLocalIndex() >= nextIndex) {
-      nextIndex = info.getLocalIndex() + 1;
-    }
-    variables.put(name, info);
+  public void addVariable(String name, Class<?> type) {
+    currentScope().put(name, new LocalVariableInfo(type, nextIndex++));
   }
 
   public LocalVariableInfo getVariableInfo(String name) {
-    return variables.get(name);
+    for (Map<String, LocalVariableInfo> scope : scopes) {
+      if (scope.containsKey(name)) {
+        return scope.get(name);
+      }
+    }
+    return null;
   }
 
   public boolean containsVariable(String name) {
-    return variables.containsKey(name);
+    return getVariableInfo(name) != null;
   }
 
-  @Override
-  public String toString() {
-    StringBuilder sb = new StringBuilder("Variables:\n");
-    variables.forEach((name, info) -> sb.append(name)
-        .append(" -> ")
-        .append(info.getLocalType().getSimpleName())
-        .append(" @ ")
-        .append(info.getLocalIndex())
-        .append("\n"));
-    return sb.toString();
+  public void addFunction(String name, FunctionInfo info) {
+    functions.put(name, info);
+  }
+
+  public boolean containsFunction(String name) {
+    return functions.containsKey(name);
+  }
+
+  public FunctionInfo getFunctionInfo(String name) {
+    return functions.get(name);
+  }
+
+  public void addFunction(String name, Class<?> returnType, Class<?> paramType) {
+    if (!functions.containsKey(name)) {
+      FunctionInfo info = new FunctionInfo(name, returnType, paramType);
+      functions.put(name, info);
+    }
+  }
+
+  public Class<?> getFunctionReturnType(String name) {
+    FunctionInfo info = functions.get(name);
+    return (info != null) ? info.getReturnType() : null;
+  }
+
+  public Class<?> getFunctionParamType(String name) {
+    FunctionInfo info = functions.get(name);
+    return (info != null) ? info.getParamType() : null;
   }
 }

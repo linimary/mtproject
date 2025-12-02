@@ -1,6 +1,7 @@
 package org.example;
 
 import java.io.IOException;
+import org.example.tablesymbol.FunctionInfo;
 import org.example.token.EOFToken;
 import org.example.token.IdentToken;
 import org.example.token.KeywordToken;
@@ -76,6 +77,10 @@ public class Parser {
         case "scanf":
           parseScanfStatement();
           return;
+
+        case "return":
+          parseReturnStatement();
+          return;
         default:
           if (TypeUniverse.isType(k.getValue())) {
             parseDeclaration();
@@ -101,16 +106,21 @@ public class Parser {
     nextToken();
 
     if (!(token instanceof IdentToken id)) {
-      diag.error(token.line, token.column, "Expected variable name");
+      diag.error(token.line, token.column, "Expected identifier");
       return;
     }
 
     String name = id.value;
     nextToken();
 
+    if (token instanceof SpecialSymbolToken s && s.getValue().equals("(")) {
+      parseFuncDef(type, name);
+      return;
+    }
+
     if (symbolTable.containsVariable(name)) {
       diag.error(id.line, id.column, "Variable '" + name + "' already declared");
-      while (!(token instanceof SpecialSymbolToken s && s.getValue().equals(";"))) {
+      while (!(token instanceof SpecialSymbolToken s2 && s2.getValue().equals(";"))) {
         nextToken();
       }
       expect(";");
@@ -120,7 +130,7 @@ public class Parser {
     LocalVariableInfo info = new LocalVariableInfo(type, emit.defineVariable(name, type));
     symbolTable.addVariable(name, info);
 
-    if (token instanceof SpecialSymbolToken s && s.getValue().equals("=")) {
+    if (token instanceof SpecialSymbolToken s3 && s3.getValue().equals("=")) {
       nextToken();
       handleAssignment(type, id, info);
     }
@@ -201,6 +211,25 @@ public class Parser {
     if (token instanceof IdentToken id) {
       String name = id.getValue();
       nextToken();
+      if (token instanceof SpecialSymbolToken s && s.getValue().equals("(")) {
+        nextToken();
+
+        Class<?> argType = null;
+        if (!(token instanceof SpecialSymbolToken s2 && s2.getValue().equals(")"))) {
+          argType = parseExpression();
+        }
+        expect(")");
+
+        if (!symbolTable.containsFunction(name)) {
+          diag.error(id.line, id.column, "Undefined function: " + name);
+          return int.class;
+        }
+
+        emit.setTable(symbolTable);
+        emit.emitCallFunction(name);
+        return symbolTable.getFunctionReturnType(name);
+      }
+
       LocalVariableInfo info = symbolTable.getVariableInfo(name);
       if (info == null) {
         diag.error(id.line, id.column, "Undefined variable: " + name);
@@ -440,6 +469,61 @@ public class Parser {
     }
 
     emit.emitGoto(currentBreakLabel);
+  }
+
+  private void parseFuncDef(Class<?> returnType, String name) throws IOException {
+    expect("(");
+
+    Class<?> paramType = null;
+    String paramName = null;
+
+    if (!(token instanceof SpecialSymbolToken s && s.getValue().equals(")"))) {
+      if (!(token instanceof KeywordToken)) {
+        diag.error(token.line, token.column, "Expected parameter type");
+      }
+      KeywordToken kt = (KeywordToken) token;
+      paramType = TypeUniverse.getType(kt.getValue());
+      nextToken();
+
+      if (!(token instanceof IdentToken)) {
+        diag.error(token.line, token.column, "Expected parameter name");
+      }
+      IdentToken id = (IdentToken) token;
+      paramName = id.getValue();
+      nextToken();
+    }
+
+    expect(")");
+
+    FunctionInfo info = new FunctionInfo(name, returnType, paramType);
+    symbolTable.addFunction(name, info);
+
+    emit.emitBeginFunction(name, paramType, returnType);
+
+    symbolTable.enterScope();
+
+    if (paramName != null) {
+      LocalVariableInfo pinfo = emit.defineFunctionParameter(paramName, paramType);
+      symbolTable.addVariable(paramName, pinfo);
+    }
+
+    parseBlock();
+
+    symbolTable.exitScope();
+    emit.emitEndFunction();
+  }
+
+  private void parseReturnStatement() throws IOException {
+    nextToken();
+    Class<?> t = null;
+
+    if (!(token instanceof SpecialSymbolToken s && s.getValue().equals(";"))) {
+      t = parseExpression();
+    }
+
+    emit.emitReturn(t == null ? void.class : t);
+
+    expect(";");
   }
 
   private void parseBlock() throws IOException {

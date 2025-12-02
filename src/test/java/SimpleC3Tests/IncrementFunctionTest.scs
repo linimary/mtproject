@@ -1,0 +1,7 @@
+int increment(int n) {
+    return n + 1;
+}
+
+int result;
+result = increment(10);
+printf(result);

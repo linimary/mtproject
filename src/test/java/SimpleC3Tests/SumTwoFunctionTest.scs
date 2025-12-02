@@ -1,0 +1,7 @@
+int sumTwo() {
+    return 2 + 3;
+}
+
+int x;
+x = sumTwo();
+printf(x);

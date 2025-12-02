@@ -1,5 +1,9 @@
 package org.example;
 
+import static org.objectweb.asm.Opcodes.DCONST_0;
+import static org.objectweb.asm.Opcodes.DRETURN;
+import static org.objectweb.asm.Opcodes.INVOKESTATIC;
+import static org.objectweb.asm.Opcodes.IRETURN;
 import static org.objectweb.asm.Opcodes.ACC_PUBLIC;
 import static org.objectweb.asm.Opcodes.ACC_STATIC;
 import static org.objectweb.asm.Opcodes.ALOAD;
@@ -46,6 +50,8 @@ import static org.objectweb.asm.Opcodes.V1_8;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import org.example.tablesymbol.FunctionInfo;
+import org.example.utils.LocalVariableInfo;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.Label;
@@ -56,9 +62,17 @@ public class Emit {
   private ClassWriter cw;
   private MethodVisitor mv;
   private FieldVisitor fv;
+  private Table table;
   private int nextLocalIndex = 1;
+  private String className;
+
+  private MethodVisitor currentFunctionMv = null;
+  private Class<?> currentFunctionReturnType = null;
+
+  private MethodVisitor mainMv;
 
   public void initProgramClass(String className) {
+    this.className = className;
     cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
     cw.visit(V1_8, ACC_PUBLIC, className, null, "java/lang/Object", null);
 
@@ -70,8 +84,9 @@ public class Emit {
     constructor.visitMaxs(1, 1);
     constructor.visitEnd();
 
-    mv = cw.visitMethod(ACC_PUBLIC + ACC_STATIC, "main", "([Ljava/lang/String;)V", null, null);
-    mv.visitCode();
+    mainMv = cw.visitMethod(ACC_PUBLIC + ACC_STATIC, "main", "([Ljava/lang/String;)V", null, null);
+    mainMv.visitCode();
+    mv = mainMv;
 
     fv = cw.visitField(ACC_PUBLIC + ACC_STATIC, "scanner", "Ljava/util/Scanner;", null, null);
     fv.visitEnd();
@@ -90,7 +105,13 @@ public class Emit {
   }
 
   public int defineVariable(String name, Class<?> type) {
-    return nextLocalIndex++;
+    int index = nextLocalIndex;
+    if (type == double.class) {
+      nextLocalIndex += 2;
+    } else {
+      nextLocalIndex += 1;
+    }
+    return index;
   }
 
   public void emitPushInt(int value) {
@@ -269,14 +290,104 @@ public class Emit {
     mv.visitLabel(endLabel);
   }
 
+  public void emitBeginFunction(String name, Class<?> paramType, Class<?> returnType) {
+    currentFunctionReturnType = returnType;
+    currentFunctionMv = cw.visitMethod(
+        ACC_PUBLIC + ACC_STATIC,
+        name,
+        "(" + (paramType == null ? "" : typeToDescriptor(paramType)) + ")" + typeToDescriptor(
+            returnType),
+        null,
+        null
+    );
+    currentFunctionMv.visitCode();
+    mv = currentFunctionMv;
+
+    nextLocalIndex = 0;
+  }
+
+  public LocalVariableInfo defineFunctionParameter(String name, Class<?> type) {
+    int index = nextLocalIndex;
+    nextLocalIndex += (type == double.class ? 2 : 1);
+    return new LocalVariableInfo(type, index);
+  }
+
+  public void emitEndFunction() {
+    if (currentFunctionReturnType == int.class || currentFunctionReturnType == boolean.class) {
+      currentFunctionMv.visitInsn(ICONST_0);
+      currentFunctionMv.visitInsn(IRETURN);
+    } else if (currentFunctionReturnType == double.class) {
+      currentFunctionMv.visitInsn(DCONST_0);
+      currentFunctionMv.visitInsn(DRETURN);
+    } else if (currentFunctionReturnType == void.class) {
+      currentFunctionMv.visitInsn(RETURN);
+    }
+
+    currentFunctionMv.visitMaxs(4, nextLocalIndex);
+    currentFunctionMv.visitEnd();
+
+    mv = mainMv;
+    nextLocalIndex = 1;
+    currentFunctionMv = null;
+    currentFunctionReturnType = null;
+  }
+
+  public void emitReturn(Class<?> type) {
+    if (type == int.class || type == boolean.class) {
+      mv.visitInsn(IRETURN);
+    } else if (type == double.class) {
+      mv.visitInsn(DRETURN);
+    } else if (type == void.class) {
+      mv.visitInsn(RETURN);
+    }
+  }
+
+  public void emitCallFunction(String name) {
+    FunctionInfo info = table.getFunctionInfo(name);
+    if (info == null) {
+      throw new RuntimeException("Unknown function: " + name);
+    }
+
+    String paramDesc = info.getParamType() == null ? "" :
+        (info.getParamType() == int.class ? "I" :
+            info.getParamType() == double.class ? "D" : "Ljava/lang/Object;");
+
+    String returnDesc = (info.getReturnType() == int.class) ? "I" :
+        (info.getReturnType() == double.class) ? "D" :
+            (info.getReturnType() == void.class) ? "V" : "Ljava/lang/Object;";
+
+    String desc = "(" + paramDesc + ")" + returnDesc;
+
+    mv.visitMethodInsn(INVOKESTATIC, className, name, desc, false);
+  }
+
+  private String typeToDescriptor(Class<?> t) {
+    if (t == int.class) {
+      return "I";
+    }
+    if (t == double.class) {
+      return "D";
+    }
+    if (t == void.class) {
+      return "V";
+    }
+    return "Ljava/lang/Object;";
+  }
+
   public void finish() {
-    mv.visitInsn(RETURN);
-    mv.visitMaxs(4, nextLocalIndex);
-    mv.visitEnd();
+    if (mv == mainMv) {
+      mv.visitInsn(RETURN);
+      mv.visitMaxs(4, nextLocalIndex);
+      mv.visitEnd();
+    }
   }
 
   public void writeClassToFile(String fileName) throws Exception {
     Files.createDirectories(Paths.get("out/classes"));
     Files.write(Paths.get("out/classes/" + fileName + ".class"), cw.toByteArray());
+  }
+
+  public void setTable(Table table) {
+    this.table = table;
   }
 }

@@ -1,0 +1,7 @@
+int addOne(int x) {
+    return x + 1;
+}
+
+int mainVal;
+mainVal = addOne(addOne(5));
+printf(mainVal);
