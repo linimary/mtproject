@@ -675,12 +675,13 @@ public class Parser {
     expect("(");
 
     if (token instanceof StringToken str) {
-      lastPrintedPrompt = str.getValue();
+      emit.emitPrintString(str.getValue());
       nextToken();
     } else {
       Class<?> type = parseExpression();
       emit.emitPrint(type);
     }
+
     expect(")");
     expect(";");
   }
