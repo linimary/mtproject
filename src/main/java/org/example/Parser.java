@@ -52,6 +52,11 @@ public class Parser {
   }
 
   private void parseStatement() throws IOException {
+      if (token instanceof KeywordToken doLoop && doLoop.getValue().equals("do")) {
+          parseInfiniteLoopStatement();
+          return;
+      }
+
     if (token instanceof KeywordToken k) {
       switch (k.getValue()) {
         case "if":
@@ -547,6 +552,35 @@ public class Parser {
     }
 
     emit.emitLabel(endLabel);
+  }
+
+  private void parseInfiniteLoopStatement() throws IOException {
+    expect("do");
+
+    Label startLabel = new Label();
+    Label endLabel = new Label();
+
+    Label oldBreak = currentBreakLabel;
+    Label oldContinue = currentContinueLabel;
+
+    currentBreakLabel = endLabel;
+    currentContinueLabel = startLabel;
+
+    emit.emitLabel(startLabel);
+
+    if (token instanceof SpecialSymbolToken s && s.getValue().equals("{")) {
+      parseBlock();
+    } else {
+      parseStatement();
+    }
+
+    expect("loop");
+
+    emit.emitGoto(startLabel);
+    emit.emitLabel(endLabel);
+
+    currentBreakLabel = oldBreak;
+    currentContinueLabel = oldContinue;
   }
 
   private void parseWhileStatement() throws IOException {

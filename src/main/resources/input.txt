@@ -1,11 +1,24 @@
 // Demo
 
+int z = 3;
+int w = 4;
+do {
+ printf(z + w);
+} loop;
+
 printf("\n");
-printf("------- Sum of odd numbers -------\n");
+printf("------- Function Test -------\n");
 
 int myFunc(int n) {
     return n * 2;
 }
+
+// int z = myFunc(5);
+
+printf(myFunc(5));
+
+printf("\n");
+printf("------- Sum of odd numbers -------\n");
 
 int x;
 printf("Enter a number: ");
