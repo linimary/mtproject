@@ -1,11 +1,11 @@
 // Demo
 
-int z = 3;
+/* int z = 3;
 int w = 4;
 do {
  printf(z + w);
 } loop;
-
+*/
 printf("\n");
 printf("------- Function Test -------\n");
 
